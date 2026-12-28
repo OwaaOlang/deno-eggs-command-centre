@@ -5,41 +5,57 @@ import plotly.express as px
 st.set_page_config(page_title="T-Eggs Command Centre", layout="wide")
 
 PRICES = {"Branch A": 13500, "Branch B": 13500, "Branch C": 13000, "Branch D": 13000}
+EGGS_PER_TRAY = 30
 
 df = pd.read_csv("data/demo_sales.csv", parse_dates=["Date"])
 df["Revenue"] = df["Sold"] * df["Price"]
 df["Collected"] = df["Cash"] + df["MobileMoney"]
 df["MoneyDiff"] = df["Collected"] + df["Credit"] - df["Revenue"]
-df["StockDiff"] = df["Opening"] + df["Received"] - df["Sold"] - df["Broken"] - df["Closing"]
+df["StockDiffEggs"] = (
+    df["Opening"] * EGGS_PER_TRAY + df["OpeningEggs"]
+    + df["Received"] * EGGS_PER_TRAY
+    - df["Sold"] * EGGS_PER_TRAY
+    - df["BrokenEggs"]
+    - (df["Closing"] * EGGS_PER_TRAY + df["ClosingEggs"])
+)
 latest = df["Date"].max()
 
 def daily_entry():
     st.markdown("## 📝 T-Eggs Daily Entry")
-    st.caption("Branch staff only. Enter today's report, system checks stock and money balance.")
+    st.caption("Branch staff only. Broken counted as individual eggs, not full trays.")
 
     with st.form("entry_form"):
         branch = st.selectbox("Branch", list(PRICES.keys()))
         entry_date = st.date_input("Date", value=latest.date())
-        opening = st.number_input("Opening trays", min_value=0, step=1)
+        opening = st.number_input("Opening full trays", min_value=0, step=1)
+        opening_eggs = st.number_input("Opening loose eggs", min_value=0, max_value=29, step=1)
         received = st.number_input("Received trays", min_value=0, step=1)
         sold = st.number_input("Sold trays", min_value=0, step=1)
-        broken = st.number_input("Broken trays", min_value=0, step=1)
-        closing = st.number_input("Closing trays counted", min_value=0, step=1)
+        broken_eggs = st.number_input("Broken eggs, individual count", min_value=0, step=1)
+        closing = st.number_input("Closing full trays counted", min_value=0, step=1)
+        closing_eggs = st.number_input("Closing loose eggs", min_value=0, max_value=29, step=1)
         cash = st.number_input("Cash UGX", min_value=0, step=1000)
         mobile = st.number_input("Mobile Money UGX", min_value=0, step=1000)
         credit = st.number_input("Credit UGX, hotels/homes paying later", min_value=0, step=1000)
         submitted = st.form_submit_button("Submit Report")
 
     if submitted:
-        expected_closing = opening + received - sold - broken
+        expected_closing_eggs = (
+            opening * EGGS_PER_TRAY + opening_eggs
+            + received * EGGS_PER_TRAY
+            - sold * EGGS_PER_TRAY
+            - broken_eggs
+        )
+        entered_closing_eggs = closing * EGGS_PER_TRAY + closing_eggs
         expected_money = sold * PRICES[branch]
         entered_money = cash + mobile + credit
         duplicate = ((df["Branch"] == branch) & (df["Date"].dt.date == entry_date)).any()
 
         if duplicate:
             st.error("❌ Duplicate: This branch already reported for this date. Admin must edit.")
-        elif closing != expected_closing:
-            st.error(f"❌ Stock mismatch: Expected closing {expected_closing}, you entered {closing}")
+        elif entered_closing_eggs != expected_closing_eggs:
+            diff = entered_closing_eggs - expected_closing_eggs
+            st.error(f"❌ Stock mismatch: Difference is {diff} eggs. Recount closing stock and broken eggs.")
         elif entered_money != expected_money:
             st.error(f"❌ Money mismatch: Expected UGX {expected_money:,}, entered UGX {entered_money:,}")
         else:
@@ -52,7 +68,6 @@ if view == "Staff Entry":
     daily_entry()
     st.stop()
 
-# ---------------- CEO DASHBOARD ----------------
 st.markdown("## 🥚 T-Eggs Command Centre")
 st.caption(f"All 4 branches • 30 seconds • From anywhere • Latest report: {latest.date()}")
 
@@ -69,22 +84,22 @@ c4.metric("Credit Given", f"UGX {data['Credit'].sum()/1e6:,.1f}M")
 st.subheader("Branch Ranking")
 branch = data.groupby("Branch").agg(
     Sales=("Revenue", "sum"), Trays=("Sold", "sum"),
-    Credit=("Credit", "sum"), Broken=("Broken", "sum"),
+    Credit=("Credit", "sum"), BrokenEggs=("BrokenEggs", "sum"),
 ).reset_index()
 branch["Credit %"] = branch["Credit"] / branch["Sales"] * 100
-branch["Breakage %"] = branch["Broken"] / (branch["Trays"] + branch["Broken"]) * 100
+branch["Breakage %"] = branch["BrokenEggs"] / (branch["Trays"] * EGGS_PER_TRAY + branch["BrokenEggs"]) * 100
 branch = branch.sort_values("Sales", ascending=False)
 
 def status(row):
-    if row["Breakage %"] > 2 or row["Credit %"] > 22:
+    if row["Breakage %"] > 0.20 or row["Credit %"] > 22:
         return "🔴 Check"
-    if row["Breakage %"] > 1.4 or row["Credit %"] > 18:
+    if row["Breakage %"] > 0.13 or row["Credit %"] > 18:
         return "🟡 Watch"
     return "🟢 Good"
 
 branch["Status"] = branch.apply(status, axis=1)
 st.dataframe(
-    branch[["Branch", "Sales", "Credit", "Credit %", "Breakage %", "Status"]]
+    branch[["Branch", "Sales", "Credit", "Credit %", "BrokenEggs", "Breakage %", "Status"]]
     .style.format({"Sales": "UGX {:,.0f}", "Credit": "UGX {:,.0f}",
                    "Credit %": "{:.1f}%", "Breakage %": "{:.2f}%"}),
     use_container_width=True, hide_index=True,
@@ -96,24 +111,23 @@ recent = df[df["Date"] > latest - pd.Timedelta(days=7)]
 
 for _, r in recent[recent["MoneyDiff"] != 0].iterrows():
     alerts.append(f"🔴 {r['Branch']} {r['Date'].date()}: Money mismatch UGX {abs(r['MoneyDiff']):,.0f}")
-for _, r in recent[recent["StockDiff"] != 0].iterrows():
-    alerts.append(f"🔴 {r['Branch']} {r['Date'].date()}: Stock mismatch {abs(int(r['StockDiff']))} trays")
+for _, r in recent[recent["StockDiffEggs"] != 0].iterrows():
+    alerts.append(f"🔴 {r['Branch']} {r['Date'].date()}: Stock mismatch {abs(int(r['StockDiffEggs']))} eggs")
 
 reported = set(df[df["Date"] == latest]["Branch"])
 for b in sorted(set(df["Branch"]) - reported):
     alerts.append(f"🔴 {b}: Has not reported for {latest.date()}")
 
-# Breakage/credit alerts use last 7 days, stable even on Today view
 week = recent.groupby("Branch").agg(
     Sales=("Revenue", "sum"), Trays=("Sold", "sum"),
-    Credit=("Credit", "sum"), Broken=("Broken", "sum"),
+    Credit=("Credit", "sum"), BrokenEggs=("BrokenEggs", "sum"),
 ).reset_index()
 week["Credit %"] = week["Credit"] / week["Sales"] * 100
-week["Breakage %"] = week["Broken"] / (week["Trays"] + week["Broken"]) * 100
+week["Breakage %"] = week["BrokenEggs"] / (week["Trays"] * EGGS_PER_TRAY + week["BrokenEggs"]) * 100
 
 for _, r in week.iterrows():
-    if r["Breakage %"] > 2:
-        alerts.append(f"🔴 {r['Branch']}: Breakage {r['Breakage %']:.2f}% last 7 days is too high")
+    if r["Breakage %"] > 0.20:
+        alerts.append(f"🔴 {r['Branch']}: Breakage {r['Breakage %']:.2f}% last 7 days, {int(r['BrokenEggs'])} eggs broken")
     if r["Credit %"] > 22:
         alerts.append(f"🟡 {r['Branch']}: Credit is {r['Credit %']:.1f}% of sales last 7 days")
 
@@ -147,13 +161,14 @@ latest_branch = df[df["Branch"] == selected].sort_values("Date").iloc[-1]
 b1, b2, b3, b4 = st.columns(4)
 b1.metric("Branch Sales", f"UGX {bdata['Revenue'].sum()/1e6:,.1f}M")
 b2.metric("Trays Sold", f"{bdata['Sold'].sum():,}")
-b3.metric("Closing Stock", f"{int(latest_branch['Closing']):,} trays")
-b4.metric("Broken", f"{bdata['Broken'].sum():,}")
+b3.metric("Closing Stock", f"{int(latest_branch['Closing'])} trays + {int(latest_branch['ClosingEggs'])} eggs")
+b4.metric("Broken Eggs", f"{bdata['BrokenEggs'].sum():,}")
 
 bdata["Date"] = bdata["Date"].dt.date
 st.dataframe(
-    bdata[["Date", "Opening", "Received", "Sold", "Broken", "Closing",
-           "Revenue", "Collected", "Credit"]].sort_values("Date", ascending=False),
+    bdata[["Date", "Opening", "OpeningEggs", "Received", "Sold", "BrokenEggs",
+           "Closing", "ClosingEggs", "Revenue", "Collected", "Credit"]]
+    .sort_values("Date", ascending=False),
     use_container_width=True, hide_index=True,
 )
 
@@ -206,7 +221,7 @@ Sales: UGX {today['Revenue'].sum():,.0f}
 Trays: {today['Sold'].sum():,}
 Collected: UGX {today['Collected'].sum():,.0f}
 Credit: UGX {today['Credit'].sum():,.0f}
-Broken: {today['Broken'].sum()} trays
+Broken: {today['BrokenEggs'].sum()} eggs
 Outstanding Debtors: UGX {outstanding['Balance'].sum():,.0f}
 
 Best: {today.loc[today['Revenue'].idxmax(), 'Branch']}
