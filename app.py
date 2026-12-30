@@ -2,7 +2,7 @@ import pandas as pd
 import streamlit as st
 import plotly.express as px
 
-st.set_page_config(page_title="T-Eggs Command Centre", layout="wide")
+st.set_page_config(page_title="Deno-Eggs Command Centre", layout="wide")
 
 PRICES = {"Branch A": 13500, "Branch B": 13500, "Branch C": 13000, "Branch D": 13000}
 EGGS_PER_TRAY = 30
@@ -21,7 +21,7 @@ df["StockDiffEggs"] = (
 latest = df["Date"].max()
 
 def daily_entry():
-    st.markdown("## 📝 T-Eggs Daily Entry")
+    st.markdown("## 📝 Deno-Eggs Daily Entry")
     st.caption("Branch staff only. Broken counted as individual eggs, not full trays.")
 
     with st.form("entry_form"):
