@@ -2,7 +2,7 @@ import pandas as pd
 import streamlit as st
 import plotly.express as px
 
-st.set_page_config(page_title="Deno-Eggs Command Centre", layout="wide")
+st.set_page_config(page_title="Eggs Command Centre", layout="wide")
 
 PRICES = {"Branch A": 13500, "Branch B": 13500, "Branch C": 13000, "Branch D": 13000}
 EGGS_PER_TRAY = 30
@@ -21,7 +21,7 @@ df["StockDiffEggs"] = (
 latest = df["Date"].max()
 
 def daily_entry():
-    st.markdown("## 📝 Deno-Eggs Daily Entry")
+    st.markdown("## 📝 Eggs Daily Entry")
     st.caption("Branch staff only. Broken counted as individual eggs, not full trays.")
 
     with st.form("entry_form"):
@@ -68,7 +68,7 @@ if view == "Staff Entry":
     daily_entry()
     st.stop()
 
-st.markdown("## 🥚 T-Eggs Command Centre")
+st.markdown("## 🥚 Eggs Command Centre")
 st.caption(f"All 4 branches • 30 seconds • From anywhere • Latest report: {latest.date()}")
 
 period = st.radio("Period", ["Today", "Last 7 Days", "Last 30 Days"], horizontal=True)
@@ -173,7 +173,7 @@ st.dataframe(
 )
 
 st.divider()
-st.subheader("🏨 Debtor Ledger, Who Owes T-Eggs?")
+st.subheader("🏨 Debtor Ledger, Who Owes Eggs?")
 debtors = pd.DataFrame([
     {"Customer": "Hotel A", "Branch": "Branch B", "Due": latest - pd.Timedelta(days=11), "Trays": 320, "Amount": 4320000, "Paid": 1000000},
     {"Customer": "Hotel B", "Branch": "Branch A", "Due": latest - pd.Timedelta(days=2), "Trays": 210, "Amount": 2835000, "Paid": 0},
@@ -214,7 +214,7 @@ st.caption("Demo customers. Real system: staff record hotel/home, due date and p
 st.divider()
 st.subheader("📱 WhatsApp Daily Summary")
 today = df[df["Date"] == latest]
-summary = f"""🥚 T-EGGS DAILY SUMMARY
+summary = f"""🥚 Eggs DAILY SUMMARY
 Date: {latest.date()}
 
 Sales: UGX {today['Revenue'].sum():,.0f}
